@@ -1,0 +1,91 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: betternet_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: betternet
+      POSTGRES_PASSWORD: betternetpass
+      POSTGRES_DB: betternetdb
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U betternet"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - betternet
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: betternet_backend
+    restart: unless-stopped
+    ports:
+      - "7007:7007"
+    environment:
+      PORT: 7007
+      ENVIRONMENT: development
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: betternet
+      DB_PASSWORD: betternetpass
+      DB_NAME: betternetdb
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - betternet
+    volumes:
+      - ./backend:/app
+      - /app/docs
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    container_name: betternet_web
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      VITE_API_URL: http://localhost:7007/api/v1
+    depends_on:
+      - backend
+    networks:
+      - betternet
+    volumes:
+      - ./web:/app
+      - /app/node_modules
+
+  mobile:
+    build:
+      context: ./mobile
+      dockerfile: Dockerfile
+    container_name: betternet_mobile
+    restart: unless-stopped
+    ports:
+      - "19000:19000"
+      - "19001:19001"
+      - "19002:19002"
+    environment:
+      EXPO_DEVTOOLS_LISTEN_ADDRESS: 0.0.0.0
+      REACT_NATIVE_PACKAGER_HOSTNAME: 192.168.1.100
+    depends_on:
+      - backend
+    networks:
+      - betternet
+    volumes:
+      - ./mobile:/app
+      - /app/node_modules
+
+volumes:
+  postgres_data:
+
+networks:
+  betternet:
+    driver: bridge
